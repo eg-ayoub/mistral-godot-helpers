@@ -11,6 +11,7 @@ import type { ClassifierConfig } from "../config.ts";
 import type { FileDiff, RouteDecision } from "../review/types.ts";
 import type { SkillCatalog, SkillInfo } from "./catalog.ts";
 import { routingInput } from "./router.ts";
+import { systemOneClassify, type Answer, type BoolQuestion, type Question } from "./system-one.ts";
 
 /** Skills about the agent's own workflow rather than about Godot code; never routed. */
 export const META_SKILLS = new Set(["using-godot-prompter", "godot-mentor", "godot-project-setup"]);
@@ -257,49 +258,24 @@ export class ClassifierHost {
 	 * One yes/no question to the decision model. Returns P(yes) from the first token's logprobs when the
 	 * server provides them, else from the generated word (0.9/0.1).
 	 */
-	async askYesNo(question: string, opts: { temperature?: number; requestTimeoutSeconds?: number } = {}, signal?: AbortSignal): Promise<YesNoResult> {
-		if (!this.child || !this.baseUrl) return { p: 0, error: "the classifier is not running" };
-		try {
-			const res = await fetch(`${this.baseUrl}/v1/chat/completions`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({
-					model: "local",
-					messages: [
-						{ role: "system", content: "Answer with exactly one word: yes or no." },
-						{ role: "user", content: question },
-					],
-					temperature: opts.temperature ?? 0,
-					max_tokens: 4,
-					logprobs: true,
-					top_logprobs: 20,
-				}),
-				signal: withTimeout(signal, opts.requestTimeoutSeconds ?? this.config.requestTimeoutSeconds),
-			});
-			if (!res.ok) return { p: 0, error: `llama-server answered ${res.status}: ${(await res.text()).slice(0, 200)}` };
-			const json = (await res.json()) as {
-				choices?: { message?: { content?: string }; logprobs?: { content?: { token: string; logprob: number; top_logprobs?: { token: string; logprob: number }[] }[] } }[];
-			};
-			const choice = json.choices?.[0];
-			const first = choice?.logprobs?.content?.[0];
-			const tops = first?.top_logprobs ?? (first ? [{ token: first.token, logprob: first.logprob }] : []);
-			let pYes = 0;
-			let pNo = 0;
-			for (const t of tops) {
-				const w = t.token.trim().toLowerCase();
-				const e = Math.exp(t.logprob);
-				if (w.startsWith("yes")) pYes += e;
-				else if (w.startsWith("no")) pNo += e;
-			}
-			if (pYes + pNo > 0) return { p: pYes / (pYes + pNo) };
-			const word = (choice?.message?.content ?? "").trim().toLowerCase();
-			if (word.startsWith("yes")) return { p: 0.9 };
-			if (word.startsWith("no")) return { p: 0.1 };
-			return { p: 0, error: `unparseable answer: ${word.slice(0, 40)}` };
-		} catch (error) {
-			return { p: 0, error: (error as Error).message };
-		}
+	async classify(state: Record<string, unknown>, questions: Record<string, Question>, signal?: AbortSignal): Promise<{ answers?: Record<string, Answer>; error?: string }> {
+		if (!this.child || !this.baseUrl) return { error: "the classifier is not running" };
+		const r = await systemOneClassify(`${this.baseUrl}/v1`, "local-decision-model", state, questions, {
+			signal: withTimeout(signal, this.config.requestTimeoutSeconds),
+		});
+		if (r.stopReason !== "stop") return { error: r.errorMessage };
+		return { answers: r.answers };
 	}
+
+	/** One yes/no question via the System One endpoint; returns P(true). */
+	async askYesNo(question: BoolQuestion, state: Record<string, unknown> = {}, signal?: AbortSignal): Promise<YesNoResult> {
+		const r = await this.classify(state, { q: question }, signal);
+		if (r.error) return { p: 0, error: r.error };
+		const a = r.answers?.q;
+		if (!a || a.type !== "bool") return { p: 0, error: "no bool answer" };
+		return { p: a.probability };
+	}
+
 }
 
 /** Question id for a skill (kept for parity with the pi extension's logs). */
@@ -307,9 +283,16 @@ export function questionId(skill: string): string {
 	return `s_${skill.replace(/[^A-Za-z0-9]+/g, "_")}`;
 }
 
-export function questionFor(skill: SkillInfo): string {
+export function questionFor(skill: SkillInfo): BoolQuestion {
 	const scope = skill.description.replace(/^Use when\s+/i, "");
-	return `Does reviewing this change need the "${skill.title ?? skill.name}" guidance (${skill.name})? It applies when ${scope}. The changed code does not involve ${skill.name} otherwise.`;
+	return {
+		type: "bool",
+		instructions: `Does reviewing this change need the "${skill.title ?? skill.name}" guidance (${skill.name})? It applies when ${scope}`,
+		criteria: {
+			true: `The changed code involves this: ${scope}`,
+			false: `The changed code does not involve ${skill.name}`,
+		},
+	};
 }
 
 function clip(text: string, max: number): string {
@@ -379,23 +362,20 @@ export async function refineWithClassifier(
 			continue;
 		}
 		const input = routingInput(file);
-		const state = `File: ${file.path}\nLanguage: ${file.lang}\nDeclaration: ${clip(input.header, 500)}\nChange:\n${clip(input.changed, 3000)}\nSurrounding code:\n${clip(input.context, 1500)}`;
-		const probs: Record<string, number> = {};
-		let ok = true;
-		let error: string | undefined;
-		for (const s of candidates) {
-			if (signal?.aborted) break;
-			const r = await host.askYesNo(`${state}\n\nQuestion: ${questionFor(s)}`, opts, signal);
-			if (r.error) {
-				ok = false;
-				error = r.error;
-				break;
-			}
-			probs[s.name] = r.p;
-		}
-		if (!ok) {
-			out.push({ ...decision, classifier: { model: "local-llama-server", ok: false, error } });
+		// one systemone call per file with all candidate questions (batched, like the pi extension)
+		const r = await host.classify(
+			{ file: file.path, language: file.lang, declaration: clip(input.header, 500), change: clip(input.changed, 3000), surrounding_code: clip(input.context, 1500) },
+			Object.fromEntries(candidates.map((s) => [questionId(s.name), questionFor(s)])),
+			signal,
+		);
+		if (r.error || signal?.aborted) {
+			out.push({ ...decision, classifier: { model: "local-llama-server", ok: false, error: r.error ?? "aborted" } });
 			continue;
+		}
+		const probs: Record<string, number> = {};
+		for (const s of candidates) {
+			const a = r.answers?.[questionId(s.name)];
+			if (a?.type === "bool") probs[s.name] = a.probability;
 		}
 		out.push({ ...applyProbabilities(decision, candidates.map((s) => s.name), probs, opts.threshold), classifier: { model: "local-llama-server", ok: true, probabilities: probs } });
 	}
@@ -408,30 +388,55 @@ export function shortDescription(skill: SkillInfo): string {
 }
 
 /**
- * Skills most relevant to a free-text question (advisor pre-routing), best first: one yes/no question per
- * non-meta skill (up to 64), kept when p >= threshold. Without a running classifier, returns [] and the
- * caller falls back to its own judgment.
+ * Skills most relevant to a free-text question (advisor pre-routing), best first. One `choice` question
+ * over all skills makes a shortlist, then one batched bool question per shortlisted skill decides.
+ * Without a running classifier (or when the choice question is refused), every skill gets a bool
+ * question. Without any answer, returns [] and the caller falls back to its own judgment.
  */
 export async function rankSkillsForText(
 	host: ClassifierHost,
 	text: string,
 	skills: SkillInfo[],
-	opts: { threshold: number; topK: number; temperature?: number; requestTimeoutSeconds?: number },
+	opts: { threshold: number; topK: number; shortlist?: number },
 	signal?: AbortSignal,
 ): Promise<{ skill: string; p: number }[]> {
-	const pool = skills.filter((s) => !META_SKILLS.has(s.name)).slice(0, 64);
-	if (pool.length === 0) return [];
-	const state = clip(text, 4000);
-	const out: { skill: string; p: number }[] = [];
-	for (const s of pool) {
-		if (signal?.aborted) break;
-		const r = await host.askYesNo(
-			`Question about a Godot 4 project: ${state}\n\nDoes answering this question need the "${s.title ?? s.name}" guidance (${s.name})? It applies when ${s.description.replace(/^Use when\s+/i, "")}`,
-			opts,
+	if (skills.length === 0) return [];
+	const state = { question: clip(text, 4000) };
+	let pool = skills.filter((s) => !META_SKILLS.has(s.name));
+	const shortlist = opts.shortlist ?? 8;
+	if (pool.length > shortlist) {
+		const r = await host.classify(
+			state,
+			{
+				topic: {
+					type: "choice",
+					instructions: "Which Godot guidance is most relevant to answering this question about a Godot 4 project?",
+					criteria: Object.fromEntries(pool.map((s) => [s.name, shortDescription(s)])),
+				},
+			},
 			signal,
 		);
-		if (r.error) return [];
-		if (r.p >= opts.threshold) out.push({ skill: s.name, p: r.p });
+		const answer = r.error ? undefined : r.answers?.topic;
+		if (answer?.type === "choice") {
+			const ranked = Object.entries(answer.probabilities).sort((a, b) => b[1] - a[1]);
+			const names = new Set(ranked.slice(0, shortlist).map(([k]) => k));
+			pool = pool.filter((s) => names.has(s.name));
+		} else if (signal?.aborted) {
+			return [];
+		}
 	}
-	return out.sort((a, b) => b.p - a.p).slice(0, opts.topK);
+	const r = await host.classify(
+		state,
+		Object.fromEntries(pool.map((s) => [questionId(s.name), { ...questionFor(s), instructions: `Does answering this question about a Godot project need the "${s.title ?? s.name}" guidance (${s.name})? It applies when ${s.description.replace(/^Use when\s+/i, "")}` }])),
+		signal,
+	);
+	if (r.error) return [];
+	return pool
+		.map((s) => {
+			const a = r.answers?.[questionId(s.name)];
+			return { skill: s.name, p: a?.type === "bool" ? a.probability : 0 };
+		})
+		.filter((x) => x.p >= opts.threshold)
+		.sort((a, b) => b.p - a.p)
+		.slice(0, opts.topK);
 }

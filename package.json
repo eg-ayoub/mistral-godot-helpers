@@ -10,6 +10,7 @@
     "test:unit": "node --experimental-strip-types --test tests/unit/*.test.ts",
     "test:server": "node --experimental-strip-types scripts/test-server.mts",
     "test:gate": "node --experimental-strip-types scripts/test-gate.mts",
+    "test:classifier": "node --experimental-strip-types scripts/test-classifier.mts",
     "test": "npm run smoke && npm run test:unit && npm run test:server && npm run test:gate"
   }
 }

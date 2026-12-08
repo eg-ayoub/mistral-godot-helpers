@@ -89,8 +89,8 @@ describe("classifier questions", () => {
 		const ids = skills.map((s) => questionId(s.name));
 		assert.strictEqual(ids.every((id) => /^[A-Za-z0-9_]+$/.test(id)), true);
 		assert.strictEqual(new Set(ids).size, skills.length);
-		const questions = skills.map((s) => questionFor(s));
+		const questions = skills.map((s) => questionFor(s).instructions);
 		assert.strictEqual(new Set(questions).size, skills.length);
-		assert.ok(questionFor(catalog.get("event-bus")!).includes("event-bus"));
+		assert.ok(questionFor(catalog.get("event-bus")!).instructions.includes("event-bus"));
 	});
 });
