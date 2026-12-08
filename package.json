@@ -1,0 +1,15 @@
+{
+  "name": "mistral-godot-helpers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vibe plugin (Agent Plugins 1.0): Godot design advisor and PR reviewer, ported from pi-godot-helpers. The repo root is the plugin root; install globally by copying it to ~/.vibe/plugins/godot-helpers/.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "smoke": "node --experimental-strip-types scripts/smoke-core.mts",
+    "test:unit": "node --experimental-strip-types --test tests/unit/*.test.ts",
+    "test:server": "node --experimental-strip-types scripts/test-server.mts",
+    "test:gate": "node --experimental-strip-types scripts/test-gate.mts",
+    "test": "npm run smoke && npm run test:unit && npm run test:server && npm run test:gate"
+  }
+}

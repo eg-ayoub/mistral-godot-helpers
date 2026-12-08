@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "godot-helpers",
+  "version": "0.1.0",
+  "description": "Godot design advisor and PR reviewer for Mistral Vibe: routed GodotPrompter skills, a locked-down sandbox, and long-term project memory. Ported from pi-godot-helpers.",
+  "author": {
+    "name": "Ayoub Nasr",
+    "email": "ayoub.nasr@proton.me",
+    "url": "https://github.com/eg-ayoub"
+  },
+  "homepage": "https://github.com/eg-ayoub/mistral-godot-helpers",
+  "repository": "https://github.com/eg-ayoub/mistral-godot-helpers",
+  "license": "Apache-2.0",
+  "keywords": ["godot", "code-review", "advisor", "game-dev"],
+  "extensions": {
+    "ai.mistral.vibe": {
+      "schemaVersion": 1,
+      "displayName": "Godot Helpers",
+      "toolNamespace": "godotHelpers"
+    }
+  }
+}
