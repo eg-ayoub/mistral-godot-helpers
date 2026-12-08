@@ -8,3 +8,10 @@ command = "node --experimental-strip-types hooks/gate.ts"
 strict = true
 timeout = 30.0
 description = "godot-helpers: read-only repo access, doc-only edits during the review doc pass, no built-in shell (use the sandboxed plugin bash), other plugins' tools denied."
+
+[[hooks]]
+name = "skills-update"
+type = "session_start"
+command = "node --experimental-strip-types hooks/skills-update.ts"
+timeout = 15.0
+description = "In a Godot repository, check for a newer GodotPrompter release in the background (detached; the session is never blocked)."
