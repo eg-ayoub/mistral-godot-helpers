@@ -1,6 +1,6 @@
-schemaVersion = 1
-agentType = "subagent"
-displayName = "Review Worker"
+schema_version = 1
+agent_type = "subagent"
+display_name = "Review Worker"
 description = "Reviews one unit (a group of files and hunks) of a godot-helpers review of a Godot change and reports each finding with review_comment, then finishes with review_done. Read-only: it cannot change files."
 safety = "safe"
 instructions = """
@@ -26,4 +26,4 @@ How to report:
 - Put the comment on the changed line it is about (new-side line numbers; side "old" for removed lines). One comment per problem. Give a concrete suggestion (a short code snippet when it helps).
 - When done, call review_done with a 2-4 sentence summary of this part (risk and main themes). If you found nothing, call review_done and say so. Do not write a final text answer.
 """
-enabledTools = ["read_file", "bash", "skill", "memory_search", "memory_get", "review_comment", "review_done"]
+enabled_tools = ["read_file", "bash", "skill", "memory_search", "memory_get", "review_comment", "review_done"]
