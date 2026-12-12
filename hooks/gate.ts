@@ -47,21 +47,32 @@ const OWN_TOOLS = new Set([
 /** Built-in Vibe tools that are never dangerous by themselves. */
 const SAFE_BUILTINS = /^(skill\.read|self\.|agents\.|subagent\.|todo|ask_user_question)/;
 
+/** The path argument of a built-in file tool: Vibe's edit/read tools send `file_path` or `path`
+ * depending on the tool, older shapes send `path`. */
+function pathOf(input: Record<string, unknown>): unknown {
+	return typeof input.path === "string" ? input.path : input.file_path;
+}
+
 /** Map a built-in tool to the gate's tool name and normalized input. */
-function mapBuiltin(toolName: string, input: Record<string, unknown>): { gate: string; input: Record<string, unknown> } | undefined {
+export function mapBuiltin(toolName: string, input: Record<string, unknown>): { gate: string; input: Record<string, unknown> } | undefined {
 	switch (toolName) {
 		case "file_system.read_file":
 		case "read_file":
-			return { gate: "read", input: { path: input.path } };
+			return { gate: "read", input: { path: pathOf(input) } };
 		case "file_system.edit":
 		case "edit":
-			return { gate: "edit", input: { path: input.path, edits: input.edits } };
 		case "file_system.search_replace":
-		case "search_replace":
-			return { gate: "edit", input: { path: input.path, edits: [{ oldText: input.old_string, newText: input.new_string }] } };
+		case "search_replace": {
+			// Vibe's edit tool sends file_path + old_string/new_string; the older search_replace
+			// shape sends path + edits[].
+			const edits = Array.isArray(input.edits)
+				? input.edits
+				: [{ oldText: input.old_string, newText: input.new_string }];
+			return { gate: "edit", input: { path: pathOf(input), edits } };
+		}
 		case "file_system.write_file":
 		case "write_file":
-			return { gate: "write", input: { path: input.path, content: input.content } };
+			return { gate: "write", input: { path: pathOf(input), content: input.content } };
 		case "file_system.bash":
 		case "bash":
 		case "process.start":
@@ -155,9 +166,13 @@ async function main(): Promise<void> {
 	deny(`The tool ${toolName} is not allowed in this Godot repository. Use read_file, the sandboxed plugin bash tool, and the godot-helpers MCP tools.`);
 }
 
-main().catch((e) => {
-	// fail closed under strict = true
-	process.stderr.write(`gate error: ${(e as Error).message}\n`);
-	process.stdout.write(JSON.stringify({ decision: "deny", reason: `godot-helpers gate failed closed: ${(e as Error).message}` }) + "\n");
-	process.exit(0);
-});
+// Run only when executed as the hook (not when imported by tests).
+const isMain = !!process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+if (isMain) {
+	main().catch((e) => {
+		// fail closed under strict = true
+		process.stderr.write(`gate error: ${(e as Error).message}\n`);
+		process.stdout.write(JSON.stringify({ decision: "deny", reason: `godot-helpers gate failed closed: ${(e as Error).message}` }) + "\n");
+		process.exit(0);
+	});
+}
