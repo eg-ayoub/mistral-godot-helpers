@@ -11,9 +11,10 @@
 // (file_system.bash / process.start) is denied — the model uses the plugin's sandboxed bash MCP
 // tool instead; the plugin's own MCP tools are allowed (they enforce their own rules); everything
 // else (other plugins' tools, web access) is denied unless listed in extraAllowedTools.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { dataDir, loadConfig, repoDataDir, DEFAULT_CONFIG, type Config } from "../server/core/config.ts";
 import { detectRepo, isGodotRepo } from "../server/core/repo.ts";
 import { decideToolCall, type GateContext, type Mode } from "../server/core/security/gate.ts";
@@ -166,8 +167,15 @@ async function main(): Promise<void> {
 	deny(`The tool ${toolName} is not allowed in this Godot repository. Use read_file, the sandboxed plugin bash tool, and the godot-helpers MCP tools.`);
 }
 
-// Run only when executed as the hook (not when imported by tests).
-const isMain = !!process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+// Run only when executed as the hook (not when imported by tests). Compare realpaths so a
+// relative argv[1] still matches — a mismatch here would silently fail open.
+const isMain = (() => {
+	try {
+		return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+	} catch {
+		return false;
+	}
+})();
 if (isMain) {
 	main().catch((e) => {
 		// fail closed under strict = true
