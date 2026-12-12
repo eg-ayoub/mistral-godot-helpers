@@ -28,12 +28,23 @@ export function renderMarkdown(r: ReviewRecord): string {
 	];
 	if (r.status !== "complete") out.push(`**Status: ${r.status}**${r.error ? `: ${r.error}` : ""}`, "");
 	if (r.warnings.length) out.push("## Warnings", "", ...r.warnings.map((w) => `- ${w}`), "");
-	const summaries = r.workers.filter((w) => w.summary || w.error);
-	if (summaries.length) {
-		out.push("## Summary", "");
-		for (const w of summaries) out.push(`- **${w.files.join(", ")}** (${w.skills.join(", ") || "no skills"}): ${w.summary ?? ""}${w.error ? ` _(worker error: ${w.error})_` : ""}`);
-		out.push("");
+	if (r.summary) {
+		out.push("## Summary", "", r.summary.changeset, "");
+		if (r.summary.keyFindings.length) {
+			const parts = r.summary.keyFindings.map((k) => `**${k.title}**${k.file ? ` (\`${k.file}${k.line !== null ? `:${k.line}` : ""}\`)` : ""}`);
+			out.push(`Key findings: ${parts.join("; ")}.`, "");
+		}
+	} else {
+		// reviews finalized before the summary field existed
+		const summaries = r.workers.filter((w) => w.summary || w.error);
+		if (summaries.length) {
+			out.push("## Summary", "");
+			for (const w of summaries) out.push(`- **${w.files.join(", ")}** (${w.skills.join(", ") || "no skills"}): ${w.summary ?? ""}${w.error ? ` _(worker error: ${w.error})_` : ""}`);
+			out.push("");
+		}
 	}
+	const workerErrors = r.workers.filter((w) => w.error);
+	if (workerErrors.length) out.push(...workerErrors.map((w) => `- _worker error in ${w.unitId}: ${w.error}_`), "");
 	out.push("## Findings", "");
 	if (r.comments.length === 0) out.push("No findings.", "");
 	const byFile = new Map<string, ReviewComment[]>();

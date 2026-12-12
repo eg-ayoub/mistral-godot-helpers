@@ -13,6 +13,7 @@ import { collectDiff, renderHunk, reviewable } from "../core/review/diff.ts";
 import { commentsFromChecks, countBySeverity, dedupe, fromRaw, type RawComment } from "../core/review/aggregate.ts";
 import { docPassMessage } from "../core/review/docpass.ts";
 import { renderMarkdown } from "../core/review/report-md.ts";
+import { buildSummary } from "../core/review/summary.ts";
 import { parseTargetText, resolveTarget, describeTarget, TARGET_PROMPT, TargetError } from "../core/review/target.ts";
 import { buildUnits } from "../core/review/units.ts";
 import type { ReviewRecord, WorkerSummary } from "../core/review/record.ts";
@@ -306,6 +307,7 @@ export const reviewFinalizeTool: ToolDef = {
 		record.comments = all;
 		record.workers = workers;
 		record.status = "complete";
+		record.summary = buildSummary(record);
 		writeFileSync(join(dir, "review.json"), JSON.stringify(record, null, 1));
 		writeFileSync(join(dir, "review.md"), renderMarkdown(record));
 		memory.recordRaised(

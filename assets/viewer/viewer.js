@@ -193,8 +193,22 @@ function renderSummary(r) {
   const card = el("div", { class: "summary-card" });
   if (r.status !== "complete") card.append(el("p", { class: "sev-critical", text: `Status: ${r.status}${r.error ? `: ${r.error}` : ""}` }));
   if (r.warnings?.length) card.append(el("h2", { text: "Warnings" }), el("ul", null, r.warnings.map((w) => el("li", { text: w }))));
-  const sums = (r.workers || []).filter((w) => w.summary || w.error);
-  if (sums.length) card.append(el("h2", { text: "Summary" }), el("ul", null, sums.map((w) => el("li", null, el("strong", { text: w.files.join(", ") }), ` (${w.skills.join(", ") || "no skills"}): ${w.summary || ""}`, w.error ? el("span", { class: "sev-critical", text: ` worker error: ${w.error}` }) : null))));
+  if (r.summary) {
+    card.append(el("h2", { text: "Summary" }), el("p", { text: r.summary.changeset }));
+    if (r.summary.keyFindings?.length) {
+      const parts = [];
+      r.summary.keyFindings.forEach((k, i) => {
+        if (i) parts.push("; ");
+        parts.push(el("a", { href: `#comment-${k.id}`, text: k.title }), el("span", { class: "muted", text: k.file ? ` (${k.file}${k.line != null ? `:${k.line}` : ""})` : "" }));
+      });
+      parts.push(".");
+      card.append(el("p", null, el("strong", { text: "Key findings: " }), ...parts));
+    }
+  } else {
+    // reviews finalized before the summary field existed
+    const sums = (r.workers || []).filter((w) => w.summary || w.error);
+    if (sums.length) card.append(el("h2", { text: "Summary" }), el("ul", null, sums.map((w) => el("li", null, el("strong", { text: w.files.join(", ") }), ` (${w.skills.join(", ") || "no skills"}): ${w.summary || ""}`, w.error ? el("span", { class: "sev-critical", text: ` worker error: ${w.error}` }) : null))));
+  }
   const doc = r.docPass;
   card.append(el("h2", { text: "Documentation" }));
   if (!doc) card.append(el("p", { class: "muted", text: "The doc pass did not run." }));

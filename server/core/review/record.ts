@@ -1,5 +1,6 @@
 // The saved form of one review (review.json), shared by the Markdown report, the viewer and memory.
 import type { CheckResult, FileDiff, ResolvedTarget, ReviewComment, RouteDecision, RoutedUnit } from "./types.ts";
+import type { ReviewSummary } from "./summary.ts";
 
 export interface WorkerSummary {
 	unitId: string;
@@ -27,6 +28,8 @@ export interface ReviewRecord {
 	/** The skills the review used: a GodotPrompter tag, or the configured folder. */
 	skills?: { source: string; tag?: string; commit?: string };
 	workers: WorkerSummary[];
+	/** Changeset-level summary: a few sentences about the reviewed change plus the key findings. */
+	summary?: ReviewSummary;
 	docPass?: { patches: { file: string; patch: string }[]; finalText?: string; error?: string; skipped?: string };
 	warnings: string[];
 	status: "complete" | "cancelled" | "failed";
