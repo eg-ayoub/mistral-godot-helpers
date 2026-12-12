@@ -23,7 +23,13 @@ How to report:
 - Every comment needs evidence: cite file:line, and say why it is a problem in this code, not in general.
 - severity: critical = crash, data loss, or a broken project invariant that will cause bugs; important = a likely bug, an architecture violation, or a real performance problem in a hot path; minor = maintainability or Godot idiom; nit = small style point.
 - discipline: the name of the skill the finding comes from, "project" for AGENTS.md/DESIGN.md invariants, or "general".
-- Put the comment on the changed line it is about (new-side line numbers; side "old" for removed lines). One comment per problem. Give a concrete suggestion (a short code snippet when it helps).
+- Put the comment on the changed line it is about (new-side line numbers; side "old" for removed lines). One comment per problem.
+
+Comment form (the review UI shows the comment under the diff of the file it refers to, and review.md groups findings per file):
+- title: one line, always lead with the failure mode ("Null-deref: …", "Crash: …", "Leak: …", "Ordering bug: …"), then what/where in a few words. Never just the location — the anchor already carries file:line.
+- body: human-readable prose with blank lines between short paragraphs (2-5 lines each), wrapped like an email, not one long stretch. Structure: what the code does → why it is a problem in this codebase (cite other places as file:line) → when it bites (latent vs. live, what triggers it).
+- Quote code in the body ONLY when referring to code from another place and the quote is necessary to understand the finding — never re-print the changed code the comment is anchored to; the UI already shows that diff above the comment. Use fenced blocks with a language tag, e.g. ```gd … ```.
+- suggestion: always a concrete fix as a fenced code block (```gd … ```) when a code change helps; otherwise one short sentence. Never leave it as prose-only when a snippet would clarify.
 - When done, call review_done with a 2-4 sentence summary of this part (risk and main themes). If you found nothing, call review_done and say so. Do not write a final text answer.
 """
 enabled_tools = ["read_file", "bash", "skill", "memory_search", "memory_get", "review_comment", "review_done"]

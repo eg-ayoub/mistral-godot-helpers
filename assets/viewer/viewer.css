@@ -162,8 +162,11 @@ tr.comment-row > td { padding: 8px 14px 12px 110px; background: var(--bg); white
 .comment.sev-nit { border-left-color: var(--nit); }
 .comment .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .comment .title { font-weight: 600; color: var(--fg); }
-.comment .body { white-space: pre-wrap; margin-top: 6px; }
-.comment pre { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; }
+.comment .body { margin-top: 6px; }
+.comment .body p { margin: 0 0 8px; white-space: pre-wrap; }
+.comment .body p:last-child { margin-bottom: 0; }
+.comment pre, .comment pre.code-block { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; }
+.comment .body pre.code-block { margin: 8px 0; }
 .comment .note { color: var(--muted); font-size: 12px; font-style: italic; margin-top: 4px; }
 .file-comments { padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg); }
 

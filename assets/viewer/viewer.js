@@ -60,14 +60,37 @@ function visible(comment) {
   return true;
 }
 
+/** Render a comment body as paragraphs and fenced code blocks. Everything is built with
+ * textContent, so code can never inject HTML (CSP stays intact). */
+function renderBody(text) {
+  const frag = document.createDocumentFragment();
+  const lines = text.split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    if (/^```/.test(lines[i].trim())) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !/^```\s*$/.test(lines[i].trim())) buf.push(lines[i++]);
+      i++; // closing fence
+      frag.append(el("pre", { class: "code-block", text: buf.join("\n") || " " }));
+      continue;
+    }
+    const para = [];
+    while (i < lines.length && lines[i].trim() !== "" && !/^```/.test(lines[i].trim())) para.push(lines[i++]);
+    if (para.length) frag.append(el("p", { text: para.join("\n") }));
+    else i++;
+  }
+  return frag;
+}
+
 function commentCard(c) {
   const where = c.line === null || c.line === undefined ? "file" : `${c.side === "old" ? "old " : ""}line ${c.line}${c.endLine && c.endLine !== c.line ? `-${c.endLine}` : ""}`;
   return el(
     "div",
     { class: `comment sev-${c.severity}`, id: `comment-${c.id}`, dataset: { severity: c.severity, discipline: c.discipline } },
     el("div", { class: "head" }, severityBadge(c.severity), el("span", { class: "title", text: c.title || "(untitled)" }), el("span", { class: "tag", text: c.discipline }), el("span", { class: "muted", text: where }), c.alreadyRaised ? el("span", { class: "tag", text: `raised before ×${c.alreadyRaised.occurrences}` }) : null),
-    c.body ? el("div", { class: "body", text: c.body }) : null,
-    c.suggestion ? el("div", null, el("div", { class: "muted", text: "Suggestion" }), el("pre", { text: c.suggestion })) : null,
+    c.body ? el("div", { class: "body" }, renderBody(c.body)) : null,
+    c.suggestion ? el("div", null, el("div", { class: "muted", text: "Suggestion" }), el("pre", { class: "code-block", text: c.suggestion })) : null,
     c.anchorAdjusted ? el("div", { class: "note", text: c.anchorAdjusted.reason }) : null,
   );
 }
