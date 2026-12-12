@@ -25,14 +25,14 @@ function record(comments: Partial<ReviewRecord["comments"][number]>[]): ReviewRe
 }
 
 describe("buildSummary", () => {
-	it("writes a 3-4 sentence changeset summary", () => {
+	it("writes a short changeset summary without restating finding counts", () => {
 		const s = buildSummary(record([{ severity: "minor" }]));
 		const sentences = s.changeset.split(/(?<=[.!]) /);
-		assert.ok(sentences.length >= 3 && sentences.length <= 4, `expected 3-4 sentences, got ${sentences.length}`);
+		assert.ok(sentences.length >= 2 && sentences.length <= 3, `expected 2-3 sentences, got ${sentences.length}`);
 		assert.match(s.changeset, /unstaged changes against develop/);
 		assert.match(s.changeset, /2 file\(s\) changed, \+15\/-2/);
 		assert.match(s.changeset, /Checks: 1 passed, 0 failed/);
-		assert.match(s.changeset, /1 finding\(s\): 0 critical, 0 important, 1 minor, 0 nit/);
+		assert.doesNotMatch(s.changeset, /finding\(s\)/);
 	});
 
 	it("lists only critical/important findings, critical first, as key findings", () => {

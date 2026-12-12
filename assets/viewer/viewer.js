@@ -222,15 +222,13 @@ function computeSummary(r) {
   const reviewed = (r.files || []).filter((f) => !f.skipped);
   const added = reviewed.reduce((s, f) => s + (f.added || 0), 0);
   const removed = reviewed.reduce((s, f) => s + (f.removed || 0), 0);
-  const counts = { critical: 0, important: 0, minor: 0, nit: 0 };
-  for (const c of comments) counts[c.severity] = (counts[c.severity] || 0) + 1;
   const sentences = [`Reviewed ${r.target?.description || r.id}: ${reviewed.length} file(s) changed, +${added}/-${removed}.`];
   const checks = r.checks || [];
   if (checks.length) {
     const by = (st) => checks.filter((c) => c.status === st).length;
     sentences.push(`Checks: ${by("passed")} passed, ${by("failed")} failed${checks.some((c) => c.status === "skipped") ? `, ${by("skipped")} skipped` : ""}.`);
   }
-  sentences.push(`${comments.length} finding(s): ${counts.critical} critical, ${counts.important} important, ${counts.minor} minor, ${counts.nit} nit.`);
+  // finding counts are not restated: the header right above the summary already shows them
   const byFile = new Map();
   for (const c of comments) byFile.set(c.file || "(project)", (byFile.get(c.file || "(project)") || 0) + 1);
   const top = [...byFile.entries()].sort((a, b) => b[1] - a[1])[0];

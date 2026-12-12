@@ -266,7 +266,14 @@ export const reviewFinalizeTool: ToolDef = {
 	name: "review_finalize",
 	description:
 		"Finish a review: merge the workers' comments (comments.jsonl) with the check findings, dedupe, mark findings earlier reviews already raised, persist review.json + review.md, and record raised items in memory. Returns the summary.",
-	inputSchema: cwdProps({ reviewId: { type: "string" } }),
+	inputSchema: cwdProps({
+		reviewId: { type: "string" },
+		summary: {
+			type: "string",
+			description:
+				"Optional 2-3 sentence summary of what the change does and how (e.g. \"this change does X and Y by implementing Z\"). Do not restate file/finding counts — those are already in the report header. The key-findings paragraph is added automatically.",
+		},
+	}),
 	async run(args, ctx: SessionContext) {
 		const { memory } = requireGodot(ctx);
 		const dir = reviewDir(ctx, str(args, "reviewId"));
@@ -307,7 +314,10 @@ export const reviewFinalizeTool: ToolDef = {
 		record.comments = all;
 		record.workers = workers;
 		record.status = "complete";
-		record.summary = buildSummary(record);
+		const built = buildSummary(record);
+		const given = str(args, "summary");
+		if (given) built.changeset = given;
+		record.summary = built;
 		writeFileSync(join(dir, "review.json"), JSON.stringify(record, null, 1));
 		writeFileSync(join(dir, "review.md"), renderMarkdown(record));
 		memory.recordRaised(

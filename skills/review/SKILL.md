@@ -43,9 +43,12 @@ sandboxed `<bash>` tool for commands, and never edit files except in the doc pas
    repo root are allowed for a few minutes. Work through the returned `message`: keep the
    two docs consistent with the code using the built-in `edit` tool (small exact
    replacements only; never rewrite). Then call `<docpass_finish>` `{ cwd, reviewId }`.
-4. **Finalize.** Call `<review_finalize>` `{ cwd, reviewId }`. It merges worker comments with
+4. **Finalize.** Call `<review_finalize>` `{ cwd, reviewId, summary }`. It merges worker comments with
    the check findings, dedupes, marks repeats of earlier reviews, writes `review.md`, and
-   returns the summary.
+   returns the summary. Write `summary` as 2-3 sentences saying what the change does and how
+   ("this change does X and Y by implementing Z") — not file/finding counts, which the report
+   header already shows. The key-findings paragraph is added automatically from the
+   critical/important findings.
 5. **Report.** Present the summary (findings by severity, per file, doc-pass changes).
    Call `<review_open>` `{ cwd, reviewId }` unless `--no-open`; `<review_list>` shows past
    reviews.
