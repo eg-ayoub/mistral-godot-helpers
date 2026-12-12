@@ -7,8 +7,36 @@ const CONTEXT = 3;
 const state = {
   review: null,
   list: [],
-  filters: { severities: new Set(SEVERITIES), discipline: "all", query: "", onlyWithFindings: false },
+  filters: { severities: new Set(SEVERITIES), discipline: "all", query: "", onlyWithFindings: true },
 };
+
+/** Jump to the next/previous finding card (dir = 1 / -1), in display order. */
+function navigateFinding(dir) {
+  const cards = [...document.querySelectorAll("#files .comment")];
+  if (!cards.length) return;
+  const y = window.scrollY + 120;
+  let cur = -1;
+  for (let i = 0; i < cards.length; i++) {
+    if (cards[i].getBoundingClientRect().top + window.scrollY <= y) cur = i;
+    else break;
+  }
+  const next = dir > 0 ? (cur < 0 ? 0 : Math.min(cur + 1, cards.length - 1)) : Math.max(cur < 0 ? 0 : cur - 1, 0);
+  cards.forEach((c) => c.classList.remove("current"));
+  cards[next].classList.add("current");
+  cards[next].scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+  if (e.key === "ArrowRight") {
+    e.preventDefault();
+    navigateFinding(1);
+  } else if (e.key === "ArrowLeft") {
+    e.preventDefault();
+    navigateFinding(-1);
+  }
+});
 
 function el(tag, props, ...children) {
   const node = document.createElement(tag);
@@ -287,6 +315,7 @@ function renderFilters() {
     el("input", { type: "search", placeholder: "search findings", value: state.filters.query, oninput: (e) => { state.filters.query = e.target.value; render(); } }),
     el("label", null, el("input", { type: "checkbox", checked: state.filters.onlyWithFindings, onchange: (e) => { state.filters.onlyWithFindings = e.target.checked; render(); } }), "only files with findings"),
   );
+  if ((state.review?.comments || []).length) box.append(el("span", { class: "muted", text: "← → jump between findings" }));
 }
 
 function show(review) {
