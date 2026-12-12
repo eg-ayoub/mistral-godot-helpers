@@ -159,12 +159,18 @@ export const reviewListTool: ToolDef = {
 
 export const reviewOpenTool: ToolDef = {
 	name: "review_open",
-	description: "Open a review (the newest, or `id`) in the browser: starts the local viewer server and returns its URL.",
+	description:
+		"Open a review (the newest, or `id`) in the browser: brings up the local viewer server if it is down and returns its URL. The URL is stable across sessions — the token is kept in a file and a preferred port is used — so bookmarking it works.",
 	inputSchema: cwdProps({ id: { type: "string" } }),
 	async run(args, ctx: SessionContext) {
 		requireGodot(ctx);
 		if (!ctx.reviewsDir) return err("no reviews directory");
-		if (!viewer) viewer = new ViewerServer(ctx.reviewsDir);
+		if (!viewer) {
+			viewer = new ViewerServer(ctx.reviewsDir, {
+				tokenFile: join(agentDir(), "viewer-token"),
+				preferredPort: ctx.config.viewer.port,
+			});
+		}
 		viewer.setReviewsDir(ctx.reviewsDir);
 		await viewer.start();
 		const id = str(args, "id") || undefined;

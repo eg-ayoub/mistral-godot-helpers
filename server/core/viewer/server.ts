@@ -3,7 +3,7 @@
 // rebinding, a strict Content-Security-Policy, and no inline script: review text is rendered as text.
 import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
@@ -36,12 +36,36 @@ export interface ReviewListEntry {
 export class ViewerServer {
 	private server?: Server;
 	private port = 0;
-	private readonly token = randomBytes(24).toString("hex");
+	private readonly token: string;
+	private readonly tokenFile?: string;
+	private readonly preferredPort?: number;
 
 	private reviewsDir: string;
 
-	constructor(reviewsDir: string) {
+	constructor(reviewsDir: string, opts: { tokenFile?: string; preferredPort?: number } = {}) {
 		this.reviewsDir = reviewsDir;
+		this.tokenFile = opts.tokenFile;
+		this.preferredPort = opts.preferredPort;
+		this.token = this.loadToken();
+	}
+
+	/** With a token file the token survives MCP process restarts, so viewer URLs stay valid
+	 * across sessions; without one it is per-process (tests). The file is always 0600. */
+	private loadToken(): string {
+		if (!this.tokenFile) return randomBytes(24).toString("hex");
+		try {
+			const existing = readFileSync(this.tokenFile, "utf8").trim();
+			if (existing) {
+				chmodSync(this.tokenFile, 0o600);
+				return existing;
+			}
+		} catch {
+			// missing or unreadable: (re)create below
+		}
+		const fresh = randomBytes(24).toString("hex");
+		writeFileSync(this.tokenFile, fresh + "\n", { mode: 0o600 });
+		chmodSync(this.tokenFile, 0o600);
+		return fresh;
 	}
 
 	get running(): boolean {
@@ -59,10 +83,31 @@ export class ViewerServer {
 	async start(): Promise<void> {
 		if (this.server) return;
 		const server = createServer((req, res) => this.handle(req, res));
-		await new Promise<void>((resolve, reject) => {
-			server.once("error", reject);
-			server.listen(0, "127.0.0.1", () => resolve());
-		});
+		const listen = (port: number) =>
+			new Promise<void>((resolve, reject) => {
+				const onError = (e: Error) => {
+					server.removeListener("listening", onListening);
+					reject(e);
+				};
+				const onListening = () => {
+					server.removeListener("error", onError);
+					resolve();
+				};
+				server.once("error", onError);
+				server.once("listening", onListening);
+				server.listen(port, "127.0.0.1");
+			});
+		if (this.preferredPort) {
+			// Preferred port first so the URL is stable across sessions; on a conflict fall back
+			// to a random port — the shared token keeps links valid on either port.
+			try {
+				await listen(this.preferredPort);
+			} catch {
+				await listen(0);
+			}
+		} else {
+			await listen(0);
+		}
 		server.unref();
 		this.port = (server.address() as AddressInfo).port;
 		this.server = server;
@@ -76,8 +121,15 @@ export class ViewerServer {
 		await new Promise<void>((resolve) => server.close(() => resolve()));
 	}
 
+	/** Cookie name is port-scoped: viewer instances from other sessions run on other ports with other
+	 * tokens, and a host-scoped cookie would let them clobber each other. */
+	private cookieName(): string {
+		return `pgh_${this.port}`;
+	}
+
 	private authorized(req: IncomingMessage, url: URL): boolean {
-		const provided = url.searchParams.get("t") ?? /(?:^|;\s*)pgh=([0-9a-f]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
+		const fromCookie = new RegExp(`(?:^|;\\s*)${this.cookieName()}=([0-9a-f]+)`).exec(req.headers.cookie ?? "")?.[1];
+		const provided = url.searchParams.get("t") ?? fromCookie ?? "";
 		const a = Buffer.from(provided);
 		const b = Buffer.from(this.token);
 		return a.length === b.length && timingSafeEqual(a, b);
@@ -98,8 +150,15 @@ export class ViewerServer {
 		} catch {
 			return this.send(res, 400, "bad request", "text/plain");
 		}
-		if (!this.authorized(req, url)) return this.send(res, 403, "forbidden", "text/plain");
-		const cookie = { "set-cookie": `pgh=${this.token}; HttpOnly; SameSite=Strict; Path=/` };
+		if (!this.authorized(req, url)) {
+			return this.send(
+				res,
+				403,
+				"forbidden: this viewer link is missing its token or the token is wrong. Use the full URL returned by review_open (it includes ?t=…); links from before the token became persistent no longer work.",
+				"text/plain; charset=utf-8",
+			);
+		}
+		const cookie = { "set-cookie": `${this.cookieName()}=${this.token}; HttpOnly; SameSite=Strict; Path=/` };
 		switch (url.pathname) {
 			case "/":
 				return this.send(res, 200, this.page(url.searchParams.get("review")), "text/html; charset=utf-8", cookie);

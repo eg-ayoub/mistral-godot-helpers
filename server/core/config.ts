@@ -98,6 +98,9 @@ export interface Config {
 	};
 	viewer: {
 		open: boolean;
+		/** Preferred loopback port for the viewer server, so its URL is stable across sessions.
+		 * Falls back to a random port when taken. */
+		port?: number;
 		/** Command used to open the URL; default xdg-open / open. */
 		browserCommand?: string;
 	};
@@ -158,6 +161,7 @@ export const DEFAULT_CONFIG: Config = {
 	},
 	viewer: {
 		open: true,
+		port: 47631,
 	},
 };
 

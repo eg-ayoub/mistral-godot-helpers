@@ -254,9 +254,10 @@ function renderFilters() {
 
 function show(review) {
   state.review = review;
+  // Keep `t` in the URL: reloading or bookmarking this page must not depend on the cookie,
+  // which is shared across viewer instances on other ports and can go stale.
   const url = new URL(location.href);
   url.searchParams.set("review", review.id);
-  url.searchParams.delete("t");
   history.replaceState(null, "", url);
   renderFilters();
   render();
