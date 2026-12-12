@@ -215,17 +215,46 @@ function patchBlock(text) {
   return pre;
 }
 
+/** Fallback for reviews finalized before the summary field existed: compute the same
+ * changeset summary + key findings the server stores, so old reviews render in the new form. */
+function computeSummary(r) {
+  const comments = r.comments || [];
+  const reviewed = (r.files || []).filter((f) => !f.skipped);
+  const added = reviewed.reduce((s, f) => s + (f.added || 0), 0);
+  const removed = reviewed.reduce((s, f) => s + (f.removed || 0), 0);
+  const counts = { critical: 0, important: 0, minor: 0, nit: 0 };
+  for (const c of comments) counts[c.severity] = (counts[c.severity] || 0) + 1;
+  const sentences = [`Reviewed ${r.target?.description || r.id}: ${reviewed.length} file(s) changed, +${added}/-${removed}.`];
+  const checks = r.checks || [];
+  if (checks.length) {
+    const by = (st) => checks.filter((c) => c.status === st).length;
+    sentences.push(`Checks: ${by("passed")} passed, ${by("failed")} failed${checks.some((c) => c.status === "skipped") ? `, ${by("skipped")} skipped` : ""}.`);
+  }
+  sentences.push(`${comments.length} finding(s): ${counts.critical} critical, ${counts.important} important, ${counts.minor} minor, ${counts.nit} nit.`);
+  const byFile = new Map();
+  for (const c of comments) byFile.set(c.file || "(project)", (byFile.get(c.file || "(project)") || 0) + 1);
+  const top = [...byFile.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (top && comments.length) sentences.push(`Most findings are in \`${top[0]}\` (${top[1]}).`);
+  const keyFindings = comments
+    .filter((c) => c.severity === "critical" || c.severity === "important")
+    .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "critical" ? -1 : 1))
+    .slice(0, 5)
+    .map((c) => ({ id: c.id, title: c.title || "(untitled)", file: c.file, line: c.line ?? null, severity: c.severity }));
+  return { changeset: sentences.join(" "), keyFindings };
+}
+
 function renderSummary(r) {
   const box = document.getElementById("summary");
   clear(box);
   const card = el("div", { class: "summary-card" });
   if (r.status !== "complete") card.append(el("p", { class: "sev-critical", text: `Status: ${r.status}${r.error ? `: ${r.error}` : ""}` }));
   if (r.warnings?.length) card.append(el("h2", { text: "Warnings" }), el("ul", null, r.warnings.map((w) => el("li", { text: w }))));
-  if (r.summary) {
-    card.append(el("h2", { text: "Summary" }), el("p", { text: r.summary.changeset }));
-    if (r.summary.keyFindings?.length) {
+  const summary = r.summary || computeSummary(r);
+  if (summary) {
+    card.append(el("h2", { text: "Summary" }), el("p", { text: summary.changeset }));
+    if (summary.keyFindings?.length) {
       const parts = [];
-      r.summary.keyFindings.forEach((k, i) => {
+      summary.keyFindings.forEach((k, i) => {
         if (i) parts.push("; ");
         parts.push(el("a", { href: `#comment-${k.id}`, text: k.title }), el("span", { class: "muted", text: k.file ? ` (${k.file}${k.line != null ? `:${k.line}` : ""})` : "" }));
       });
