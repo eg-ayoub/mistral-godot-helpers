@@ -10,17 +10,24 @@ const state = {
   filters: { severities: new Set(SEVERITIES), discipline: "all", query: "", onlyWithFindings: true },
 };
 
-/** Jump to the next/previous finding card (dir = 1 / -1), in display order. */
+/** Jump to the next/previous finding card (dir = 1 / -1), in display order. The "current"
+ * card is the one whose center is closest to the viewport center — after a jump the card is
+ * centered, so a fixed top threshold would miss it and always fall back to the first card. */
 function navigateFinding(dir) {
   const cards = [...document.querySelectorAll("#files .comment")];
   if (!cards.length) return;
-  const y = window.scrollY + 120;
-  let cur = -1;
-  for (let i = 0; i < cards.length; i++) {
-    if (cards[i].getBoundingClientRect().top + window.scrollY <= y) cur = i;
-    else break;
-  }
-  const next = dir > 0 ? (cur < 0 ? 0 : Math.min(cur + 1, cards.length - 1)) : Math.max(cur < 0 ? 0 : cur - 1, 0);
+  const mid = window.scrollY + window.innerHeight / 2;
+  let cur = 0;
+  let best = Infinity;
+  cards.forEach((c, i) => {
+    const center = c.getBoundingClientRect().top + window.scrollY + c.offsetHeight / 2;
+    const d = Math.abs(center - mid);
+    if (d < best) {
+      best = d;
+      cur = i;
+    }
+  });
+  const next = Math.min(Math.max(cur + dir, 0), cards.length - 1);
   cards.forEach((c) => c.classList.remove("current"));
   cards[next].classList.add("current");
   cards[next].scrollIntoView({ behavior: "smooth", block: "center" });
