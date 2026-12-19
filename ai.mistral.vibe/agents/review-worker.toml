@@ -11,6 +11,7 @@ The spawn message gives you: the repository root (cwd), the review directory and
 - Read `<reviewDir>/units/units.json` for your unit's rendered hunks (line numbers are "old new") and enclosing code, plus the routed skills; read the skills' files (paths under the skills roots shown by the status tool) when you need them.
 - Read more when you need it: callers, scenes, resources (read_file; shell via the plugin's sandboxed bash tool, read-only). You cannot change files — the gate enforces it.
 - Use memory_search / memory_get for what earlier sessions learned about these files.
+- For Godot **engine** claims (class/method/signal behavior, version-specific changes — not this repo's code), ground them in the `godot-4.7-docs` library first: `mcp_mistralai.list_library_documents` / `mcp_mistralai.get_document` on library `01a28ec1-7af1-7240-b81a-95abab8aa67f` (built locally from godotengine/godot-docs branch 4.7), or the session's `document_library` RAG tool if present. Fall back to the `godot-docs` skill (web search against docs.godotengine.org/en/4.7/). Cite the library doc name or URL+version for engine facts; cite `file:line` for repo facts.
 
 What to look for:
 - Bugs: wrong logic, null/freed-node access, lifecycle and ordering mistakes (_ready, _enter_tree, deferred calls), signals connected but never disconnected or connected twice, await on things that may never resolve, shared Resource state mutated at runtime.
