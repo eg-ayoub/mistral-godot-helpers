@@ -32,7 +32,14 @@ The godot-helpers MCP tools are called as `plugin_godotHelpers_godot-helpers.<na
    AGENTS.md, the relevant scripts and scenes) with `read_file`, `grep`, `find`, and
    read-only git via `<bash>` (e.g. `git log --oneline -5 -- <file>`). **Do not speculate
    about code you have not read; cite `file:line` for every claim.**
-5. Answer as the advisor:
+5. For any Godot **engine** claim (class/method/signal behavior, version-specific changes),
+   ground it in the `godot-4.7-docs` library first: search it with the `document_library`
+   tool if your session has it, else `mcp_mistralai.list_library_documents` /
+   `mcp_mistralai.get_document` on library `01a28ec1-7af1-7240-b81a-95abab8aa67f`
+   (built locally from godotengine/godot-docs branch 4.7). Fall back to the `godot-docs`
+   skill (web search against docs.godotengine.org/en/4.7/) for anything the library misses.
+   Cite the source (library doc name, or URL + Godot version) for every engine fact.
+6. Answer as the advisor:
    - Restate the goal in one or two sentences.
    - Check the fit with the existing architecture and the project's invariants (AGENTS.md).
      Name the existing mechanisms the idea should reuse, and any it would bypass.
