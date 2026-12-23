@@ -45,8 +45,25 @@ const OWN_TOOLS = new Set([
 	"advise_route",
 ]);
 
-/** Built-in Vibe tools that are never dangerous by themselves. */
-const SAFE_BUILTINS = /^(skill\.read|self\.|agents\.|subagent\.|todo|ask_user_question)/;
+/** Built-in Vibe tools that are never dangerous by themselves (full names). */
+const SAFE_BUILTINS = /^(skill\.read|self\.|agents\.|subagent\.|file_system\.read_file)/;
+
+/** Safe provided/client tools, matched on the short name (after the last dot). Never network egress. */
+const SAFE_SHORT = new Set([
+	"ask_user_question",
+	"todo",
+	"skill",
+	"wait",
+	"sleep",
+	"get_goal",
+	"create_goal",
+	"update_goal",
+	"compact_context",
+	"attach_pull_request",
+	"detach_pull_request",
+	"cron",
+	"unified_harness_scratchpad",
+]);
 
 /** The path argument of a built-in file tool: Vibe's edit/read tools send `file_path` or `path`
  * depending on the tool, older shapes send `path`. */
@@ -158,10 +175,9 @@ async function main(): Promise<void> {
 		allow();
 	}
 
-	if (SAFE_BUILTINS.test(toolName)) allow();
-
 	// MCP / connector tools: the plugin's own are allowed by short name; others need allowlisting.
 	const short = toolName.includes(".") ? toolName.slice(toolName.lastIndexOf(".") + 1) : toolName;
+	if (SAFE_BUILTINS.test(toolName) || SAFE_SHORT.has(short)) allow();
 	if (OWN_TOOLS.has(short)) allow();
 	if (config.extraAllowedTools.includes(short) || config.extraAllowedTools.includes(toolName)) allow();
 	deny(`The tool ${toolName} is not allowed in this Godot repository. Use read_file, the sandboxed plugin bash tool, and the godot-helpers MCP tools.`);

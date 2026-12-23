@@ -78,6 +78,10 @@ await expect("in repo: own memory tool allowed", { ...inRepo, tool_name: "plugin
 await expect("in repo: web_search denied", { ...inRepo, tool_name: "web_search", tool_input: { query: "x" } }, true, "not allowed");
 await expect("in repo: skill.read allowed", { ...inRepo, tool_name: "skill.read", tool_input: { name: "godot-helpers:review" } }, false);
 await expect("in repo: todo allowed", { ...inRepo, tool_name: "todo", tool_input: {} }, false);
+await expect("in repo: ask_user_question allowed", { ...inRepo, tool_name: "ask_user_question", tool_input: { questions: [] } }, false);
+await expect("in repo: namespaced client.ask_user_question allowed", { ...inRepo, tool_name: "client.ask_user_question", tool_input: { questions: [] } }, false);
+await expect("in repo: agents.spawn allowed (review workers)", { ...inRepo, tool_name: "agents.spawn", tool_input: {} }, false);
+await expect("in repo: web_search still denied (egress; allowlist via extraAllowedTools)", { ...inRepo, tool_name: "web_search", tool_input: { query: "x" } }, true, "not allowed");
 
 // doc pass active: DESIGN.md / AGENTS.md editable, nothing else
 writeFileSync(join(repoDataDir, "docpass.json"), JSON.stringify({ until: new Date(Date.now() + 60_000).toISOString() }));
