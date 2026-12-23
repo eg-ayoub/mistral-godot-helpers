@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dataDir, loadConfig, repoDataDir, DEFAULT_CONFIG, type Config } from "../server/core/config.ts";
-import { detectRepo, isGodotRepo } from "../server/core/repo.ts";
+import { detectRepo, git, isGodotRepo } from "../server/core/repo.ts";
 import { decideToolCall, type GateContext, type Mode } from "../server/core/security/gate.ts";
 
 /** The plugin's own MCP tools, allowed whenever the plugin is active (short names). */
@@ -125,6 +125,28 @@ function readStdin(): Promise<string> {
 	});
 }
 
+/**
+ * Guardrail for allowlisted web tools: the model writes the query, so block anything that looks
+ * like repository content (a tracked path, a res:// URI, a fenced code block). Heuristic, not a
+ * proof — the real protection is keeping web tools out of extraAllowedTools unless needed.
+ */
+async function suspiciousWebInput(text: string, repoRoot: string): Promise<string | undefined> {
+	if (!text) return undefined;
+	if (/```/.test(text)) return "a fenced code block";
+	if (/res:\/\//.test(text)) return "a Godot res:// path";
+	try {
+		const files = await git(["ls-files"], repoRoot);
+		if (files.code === 0) {
+			for (const f of files.stdout.split("\n")) {
+				if (f.length > 3 && text.includes(f)) return `the repo path ${f}`;
+			}
+		}
+	} catch {
+		// no git: fall through to the generic checks
+	}
+	return undefined;
+}
+
 function allow(): never {
 	process.exit(0); // empty stdout = passthrough
 }
@@ -179,7 +201,15 @@ async function main(): Promise<void> {
 	const short = toolName.includes(".") ? toolName.slice(toolName.lastIndexOf(".") + 1) : toolName;
 	if (SAFE_BUILTINS.test(toolName) || SAFE_SHORT.has(short)) allow();
 	if (OWN_TOOLS.has(short)) allow();
-	if (config.extraAllowedTools.includes(short) || config.extraAllowedTools.includes(toolName)) allow();
+	if (config.extraAllowedTools.includes(short) || config.extraAllowedTools.includes(toolName)) {
+		// web tools may be allowlisted for public docs, but never with repo content in the query/URL
+		if (short === "web_search" || short === "web_fetch") {
+			const webText = [input.query, input.url, Array.isArray(input.urls) ? input.urls.join(" ") : ""].filter((v) => typeof v === "string").join(" ");
+			const why = await suspiciousWebInput(String(webText), repo.toplevel);
+			if (why) deny(`web tools are allowlisted, but this input contains repository content (${why}); keep searches to public documentation and never paste repo code or paths`);
+		}
+		allow();
+	}
 	deny(`The tool ${toolName} is not allowed in this Godot repository. Use read_file, the sandboxed plugin bash tool, and the godot-helpers MCP tools.`);
 }
 

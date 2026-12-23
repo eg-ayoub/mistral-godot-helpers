@@ -96,5 +96,14 @@ await expect("doc pass: built-in bash still denied", { ...inRepo, tool_name: "fi
 writeFileSync(join(repoDataDir, "docpass.json"), JSON.stringify({ until: new Date(Date.now() - 1000).toISOString() }));
 await expect("doc pass expired: edit DESIGN.md denied again", { ...inRepo, tool_name: "file_system.edit", tool_input: { path: "DESIGN.md", edits: [{ oldText: "a", newText: "b" }] } }, true, "not allowed");
 
+// web_search allowlisted: public-doc queries pass, repo content is blocked
+mkdirSync(join(data, "godot-helpers"), { recursive: true });
+writeFileSync(join(data, "godot-helpers", "config.json"), JSON.stringify({ extraAllowedTools: ["web_search", "web_fetch"] }));
+await expect("web_search allowlisted: docs query allowed", { ...inRepo, tool_name: "web_search", tool_input: { query: "godot 4.7 signal docs site:docs.godotengine.org" } }, false);
+await expect("web_search allowlisted: res:// path blocked", { ...inRepo, tool_name: "web_search", tool_input: { query: "how to load res://src/main.gd in godot" } }, true, "repository content");
+await expect("web_search allowlisted: repo path blocked", { ...inRepo, tool_name: "web_search", tool_input: { query: "what does src/main.gd do" } }, true, "repository content");
+await expect("web_search allowlisted: code fence blocked", { ...inRepo, tool_name: "web_search", tool_input: { query: "why is this wrong: ```func _ready(): pass```" } }, true, "repository content");
+await expect("web_fetch allowlisted: doc URL allowed", { ...inRepo, tool_name: "web_fetch", tool_input: { url: "https://docs.godotengine.org/en/stable/" } }, false);
+
 console.log(failures === 0 ? "ALL GATE TESTS PASSED" : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

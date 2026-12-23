@@ -55,4 +55,9 @@ The skills drive the plugin's MCP tools (`plugin_godotHelpers_godot-helpers.<nam
 (`ai.mistral.vibe/hooks.toml` → `hooks/gate.ts`, strict/fail-closed) enforces the safety
 policy: read-only file access confined to the repo, no built-in shell (use the plugin's
 sandboxed `bash` tool), writes only on `DESIGN.md`/`AGENTS.md` during a review's doc pass,
-and no other plugins' tools unless allowlisted in the config.
+and no other plugins' tools unless allowlisted in the config. To allow web search for public
+docs, add `"extraAllowedTools": ["web_search", "web_fetch"]` to
+`<PLUGIN_DATA>/godot-helpers/config.json` (the path `status` prints) — even then, the gate
+denies any query/URL that looks like repository content (a tracked repo path, a `res://` URI,
+or a fenced code block), so searches stay leak-free. The guard is a heuristic, not a proof:
+keep web tools off unless you need them.
