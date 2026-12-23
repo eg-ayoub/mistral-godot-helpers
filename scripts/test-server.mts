@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NODE = process.execPath;
+process.env.GODOT_HELPERS_STABLE_DIR = mkdtempSync(join(tmpdir(), "gh-stable-")); // isolate from the real user config
 
 let failures = 0;
 function check(label: string, cond: boolean, detail = ""): void {

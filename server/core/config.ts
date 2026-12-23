@@ -1,7 +1,10 @@
 // Settings, read from <agent dir>/godot-helpers/config.json and overridden by
 // <agent dir>/godot-helpers/<repo-id>/config.json. Both live outside the repository on purpose: a repository
-// must not be able to loosen its own sandbox.
+// must not be able to loosen its own sandbox. A stable user-level layer (~/.vibe/godot-helpers/config.json)
+// is merged underneath, because PLUGIN_DATA is content-addressed per plugin version in Vibe and would lose
+// the config on every plugin update.
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { SkillSourceConfig } from "./skills/source.ts";
 
@@ -198,9 +201,16 @@ export function repoDataDir(agentDir: string, repoId: string): string {
 	return join(dataDir(agentDir), repoId);
 }
 
-/** Global config, then per-repo overrides. */
-export function loadConfig(agentDir: string, repoId?: string): Config {
-	let config = mergeConfig(DEFAULT_CONFIG, readJson(join(dataDir(agentDir), "config.json")));
+/** Stable config dir that survives plugin updates (PLUGIN_DATA is per content hash). Override in tests. */
+export function stableConfigDir(): string {
+	return process.env.GODOT_HELPERS_STABLE_DIR ?? join(homedir(), ".vibe", "godot-helpers");
+}
+
+/** Stable user layer, then global config, then per-repo overrides. */
+export function loadConfig(agentDir: string, repoId?: string, useStableLayer = true): Config {
+	let config = DEFAULT_CONFIG;
+	if (useStableLayer) config = mergeConfig(config, readJson(join(stableConfigDir(), "config.json")));
+	config = mergeConfig(config, readJson(join(dataDir(agentDir), "config.json")));
 	if (repoId) config = mergeConfig(config, readJson(join(repoDataDir(agentDir, repoId), "config.json")));
 	return config;
 }

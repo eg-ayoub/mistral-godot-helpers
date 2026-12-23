@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NODE = process.execPath;
+// keep the real user-level stable config (~/.vibe/godot-helpers) out of the tests
+process.env.GODOT_HELPERS_STABLE_DIR = mkdtempSync(join(tmpdir(), "gh-stable-"));
 const { repoIdFor } = await import(join(ROOT, "server", "core", "repo.ts"));
 
 let failures = 0;
@@ -104,6 +106,11 @@ await expect("web_search allowlisted: res:// path blocked", { ...inRepo, tool_na
 await expect("web_search allowlisted: repo path blocked", { ...inRepo, tool_name: "web_search", tool_input: { query: "what does src/main.gd do" } }, true, "repository content");
 await expect("web_search allowlisted: code fence blocked", { ...inRepo, tool_name: "web_search", tool_input: { query: "why is this wrong: ```func _ready(): pass```" } }, true, "repository content");
 await expect("web_fetch allowlisted: doc URL allowed", { ...inRepo, tool_name: "web_fetch", tool_input: { url: "https://docs.godotengine.org/en/stable/" } }, false);
+
+// the stable user layer (~/.vibe/godot-helpers/config.json) applies without any PLUGIN_DATA config
+writeFileSync(join(process.env.GODOT_HELPERS_STABLE_DIR!, "config.json"), JSON.stringify({ extraAllowedTools: ["web_search"] }));
+await expect("stable config layer enables web_search", { ...inRepo, tool_name: "web_search", tool_input: { query: "godot docs" } }, false);
+await expect("stable config layer still guards repo content", { ...inRepo, tool_name: "web_search", tool_input: { query: "explain res://src/main.gd" } }, true, "repository content");
 
 console.log(failures === 0 ? "ALL GATE TESTS PASSED" : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);
